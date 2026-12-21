@@ -59,7 +59,9 @@ powershell -File scripts\build.ps1           # -> out\xtc-patch.exe
 Every binary gets `kpimg/kpimg-canonical.bin` appended with a 16-byte trailer
 (`XTCPKP01` + size), which is why `-k` is optional. `scripts/embed_kpimg.py`
 refuses to embed anything whose md5 is not
-`8ca5dcbbeadb649115bbf792caf258c` — the build that was verified on hardware.
+`61dd7e31b1e400eec4d7100793fa6010` — the arm32 kpimg built from KernelPatch
+`c906860` (0.14.0 + su prompt + ARMv7-A port + the arm32 `image_size` fix;
+278,772 B, `compile_time`-masked md5 `b15b1cb3bfa3a942941cdec1da58b478`).
 `scripts/check_embed.py` re-checks the same thing on a finished binary.
 
 ## Usage
@@ -80,13 +82,28 @@ every check passes (`VERDICT: IMAGE_OK`).
 
 ## Verification status
 
+* KernelPatch pinned at `c906860ad0187c5548462b3036b90180703a6ca0`
+  (`0.14.0` + ARMv7-A port + su prompt + the arm32 `image_size` fix).
+* 2026-12-21: rebuilt against that tree (in-process kptools + kpimg
+  `61dd7e31…`) and patched the stock Z9 4.9.193 `new-boot.img`
+  (`底包/new-boot.img`): **14/14 checks, `VERDICT: IMAGE_OK`**, output
+  33,554,432 B.  The decoded kernel head keeps the stock entry word
+  (`eb04352e`), `word1` is the A32 `B` to the kpimg entry, and the stext words
+  at `+0x10/+0x14` (`e3c9901f`/`e38990d3`) stay intact — KernelPatch 0.14.0's
+  arm64 `image_size` grow used to overwrite those two words on a 32-bit Image;
+  fixed by `c906860` and asserted here.
 * `xtc-patch.exe` built by this repo's Windows job (mingw, static) reproduces
-  the host tool: patching a Z9 4.1.0 `boot.img` ends in `VERDICT: IMAGE_OK`,
-  and the Android build of the same sources produced byte-identical output to
-  the host tool on the device-verified image.
+  the host tool (`check_embed.py` verifies the embedded blob in all four
+  binaries).
+* `kptools` 0.14.0 grew a `-dump-ota` command (payload.c + HTTP/TLS + zstd).
+  A boot-image patcher does not need it, so `src/xtc_kptools_stub.c` provides a
+  loud-failure `payload_dump()` stub instead of dragging bearssl/zstd/Winsock
+  into the tool; `dump-ota` is the only kptools feature not built in.
 * The blob it embeds is the same one the manager ships
-  (`8ca5dcbbeadb649115bbf792caf258c`), and KernelPatch CI pins that build by its
-  `compile_time`-masked md5.
+  (`61dd7e31b1e400eec4d7100793fa6010`), and KernelPatch CI pins that build by its
+  `compile_time`-masked md5 (`b15b1cb3bfa3a942941cdec1da58b478`).
+  **Hardware verification of this 0.14.0 blob is pending** (the previous
+  `8ca5dcbb…` blob was the hardware-verified 0.13.9-era build).
 
 ## License
 

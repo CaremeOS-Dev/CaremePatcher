@@ -560,7 +560,7 @@ static int verify_image(const unsigned char *img, const boot_info *bi,
 static void usage(void)
 {
     printf(
-        "xtc-patch -- XTC Z-series ARM32 boot image patcher (KernelPatch 0.13.9)\n"
+        "xtc-patch -- XTC Z-series ARM32 boot image patcher (KernelPatch 0.14.0)\n"
         "\n"
         "usage: xtc-patch.exe [boot.img] [-o out.img] [-k kpimg] [-s superkey]\n"
         "                     [--packaging <img>] [--cmdline-from <img>]\n"
@@ -626,7 +626,7 @@ int main(int argc, char **argv)
         else { printf("unknown option: %s\n\n", a); usage(); return 2; }
     }
 
-    printf("xtc-patch  KernelPatch 0.13.9 / ARM32   (b6+finalize equivalent)\n");
+    printf("xtc-patch  KernelPatch 0.14.0 / ARM32   (b6+finalize equivalent)\n");
     printf("----------------------------------------------------------------\n");
 
     if (!boot) boot = "new-boot.img";

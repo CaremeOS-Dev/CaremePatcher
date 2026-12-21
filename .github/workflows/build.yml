@@ -20,8 +20,11 @@ env:
   # KernelPatch that the tool links against (kptools is driven in-process).
   # Pin the commit so a KernelPatch change cannot break this build silently;
   # bump it together with kpimg/kpimg-canonical.bin.
+  # c906860 = 0.14.0 + ARMv7-A port + su prompt + "tools: never write the arm64
+  # image_size into a 32-bit ARM Image"; kpimg-canonical.bin is that tree's
+  # arm32 kpimg (61dd7e31..., compile_time-masked b15b1cb3...).
   KP_REPO: https://github.com/CaremeOS-Dev/KernelPatch
-  KP_REF: 8357a40191ef8eeb57446066d2410b3ea3bddbd0
+  KP_REF: c906860ad0187c5548462b3036b90180703a6ca0
 
 jobs:
   linux:

@@ -101,6 +101,7 @@ echo "[2/3] linking $target -> $out"
 mkdir -p "$(dirname "$out")"
 "$cc" "${extra[@]}" "${defs[@]}" "${inc[@]}" \
       -o "$out" "$root/src/xtc-patch.c" "$root/src/xtc_zopfli_parallel.c" \
+      "$root/src/xtc_kptools_stub.c" \
       "${sources[@]}" "$objdir/kptools_main.o" "${libs[@]}"
 
 # Android libraries go straight into an APK, so strip them like the manager's

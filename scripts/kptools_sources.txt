@@ -1,5 +1,10 @@
 # kptools translation units that xtc-patch links in-process (main() is renamed
 # to kptools_main).  Paths are relative to the KernelPatch checkout's tools/.
+#
+# KernelPatch 0.14.0 added tools/payload.c (+ http_range.c, bearssl, zstd) for
+# the `dump-ota` command.  xtc-patch does not ship OTA dumping: kptools.c's
+# single reference (payload_dump) is satisfied by src/xtc_kptools_stub.c, so
+# none of those sources or their TLS/zstd deps are linked here.
 common.c
 image.c
 insn.c
