@@ -16,6 +16,7 @@
  *                                     vbmeta block keep their absolute offsets)
  *   8. trailer restore + decoded-size field
  *   9. 12-point verification         (VERDICT: IMAGE_OK)
+ *  10. --dry-run                     (same run + byte-level manifest, writes nothing)
  *
  * The kpimg blob is appended to the EXE at build time (16-byte trailer magic
  * "XTCPKP01" + size), so -k is optional.  -b/-o/-s are all overridable.
@@ -556,6 +557,92 @@ static int verify_image(const unsigned char *img, const boot_info *bi,
 #undef CHK
 }
 
+/* Report byte ranges that differ between two images inside [lo, hi).  A range is
+ * expected when it lies inside [allow_lo, allow_hi); returns how many unexpected
+ * bytes were seen (0 = clean). */
+static size_t manifest_range(const unsigned char *img, const unsigned char *base,
+                             size_t lo, size_t hi, size_t allow_lo, size_t allow_hi,
+                             const char *label)
+{
+    size_t i = lo, bad = 0;
+    int any = 0;
+    while (i < hi) {
+        if (img[i] != base[i]) {
+            size_t j = i, k;
+            while (j < hi && img[j] != base[j]) j++;
+            if (!any) { printf("  changed vs base in %-18s:\n", label); any = 1; }
+            if (i < allow_lo || j > allow_hi) {
+                bad += j - i;
+                printf("    0x%08zx..0x%08zx (%zu bytes)  UNEXPECTED  ", i, j, j - i);
+            } else {
+                printf("    0x%08zx..0x%08zx (%zu bytes)  expected    ", i, j, j - i);
+            }
+            for (k = i; k < j && k < i + 8; k++) printf("%02x", base[k]);
+            printf(" -> ");
+            for (k = i; k < j && k < i + 8; k++) printf("%02x", img[k]);
+            printf("%s\n", (j - i) > 8 ? " ..." : "");
+            i = j;
+        } else {
+            i++;
+        }
+    }
+    if (!any) printf("  unchanged in %-21s (0 bytes differ)\n", label);
+    return bad;
+}
+
+/* --dry-run report: exactly which bytes of the base would change outside the
+ * compressed payload, and the plan that produced them.  Nothing is written; the
+ * caller has already run every check in verify_image() by the time this prints. */
+static void print_patch_manifest(const unsigned char *img, const unsigned char *base,
+                                 const boot_info *bi, const unsigned char *dec, size_t dec_len,
+                                 const unsigned char *patched, size_t out_dec_len,
+                                 const unsigned char *kp, size_t kp_len,
+                                 size_t gz_len, const char *superkey)
+{
+    char m1[33], m2[33], km[33];
+    size_t blob = 0, i, gz_abs = bi->region_off + bi->gz_off;
+    size_t tail_abs = bi->region_off + bi->zend;
+    size_t rm = ((bi->page + bi->ks + bi->page - 1) / bi->page) * bi->page;
+    size_t bad = 0;
+
+    for (i = 0; i + 4 <= out_dec_len; i++) if (!memcmp(patched + i, "KP11", 4)) { blob = i; break; }
+    md5_hex(base, g_img_size, m1);
+    md5_hex(img, g_img_size, m2);
+    md5_hex(kp, kp_len, km);
+
+    printf("\n[manifest] patch plan (dry-run: no file will be written)\n");
+    printf("  base image       : %zu bytes  md5 %s\n", g_img_size, m1);
+    printf("  would-be output  : %zu bytes  md5 %s\n", g_img_size, m2);
+    printf("  decoded kernel   : %zu -> %zu bytes (+%zu)\n", dec_len, out_dec_len, out_dec_len - dec_len);
+    printf("  kpimg            : %zu bytes  md5 %s\n", kp_len, km);
+    printf("                     appended at decoded offset 0x%zx (page 0x%zx)\n", blob, blob & ~(size_t)(bi->page - 1));
+    printf("  compressed slot  : gzip %zu bytes -> slot 0x%zx bytes (%ld bytes spare)\n",
+           gz_len, bi->slot, (long)(bi->slot - gz_len));
+    printf("  entry words      : %08x %08x -> %08x %08x\n",
+           rd32(dec), rd32(dec + 4), rd32(patched), rd32(patched + 4));
+    {
+        uint32_t nb = rd32(patched + 4), imm = nb & 0xFFFFFFu;
+        long tgt;
+        if (imm >= 0x800000u) imm -= 0x1000000u;
+        tgt = 4 + 8 + (long)imm * 4;
+        printf("                     word1 is an A32 B -> target 0x%lx (expected 0x%zx)\n",
+               (unsigned long)tgt, ((dec_len + 4095) / 4096) * 4096 + 4096);
+    }
+    printf("  bvfix            : %08x -> %08x @decoded 0x%zx\n", g_bvfix_old, g_bvfix_new, g_bvfix_site);
+    printf("  decoded-size     : field@0x%zx %u -> %u\n", bi->field_off,
+           rd32(base + bi->field_off), rd32(img + bi->field_off));
+    printf("  ramdisk          : %u bytes @0x%zx (identical to base: %s)\n", bi->rs, rm,
+           !memcmp(img + rm, base + rm, bi->rs) ? "yes" : "NO");
+    printf("  kpimg superkey   : \"%s\" (only its hash is baked into the preset page)\n", superkey);
+
+    bad += manifest_range(img, base, 0, gz_abs, 576, 608, "header+stub");
+    printf("  (%zu-byte gzip payload at 0x%zx..0x%zx differs by design)\n", gz_len, gz_abs, gz_abs + gz_len);
+    bad += manifest_range(img, base, gz_abs + gz_len, tail_abs, bi->field_off, bi->field_off + 4, "pad");
+    bad += manifest_range(img, base, tail_abs, g_img_size, 0, 0, "qcdt+ramdisk+tail");
+    printf("  result           : %s\n", bad ? "UNEXPECTED CHANGES -- inspect!" :
+           "only header id + decoded-size field changed; pad bytes kept from base");
+}
+
 /* -------------------------------------------------------------------- main -- */
 static void usage(void)
 {
@@ -564,7 +651,7 @@ static void usage(void)
         "\n"
         "usage: xtc-patch.exe [boot.img] [-o out.img] [-k kpimg] [-s superkey]\n"
         "                     [--packaging <img>] [--cmdline-from <img>]\n"
-        "                     [--force] [-v] [-h]\n"
+        "                     [--force] [--dry-run] [-v] [-h]\n"
         "\n"
         "  -b, --boot <img>     boot image to patch (or pass it directly; default\n"
         "                       new-boot.img next to this exe)\n"
@@ -582,6 +669,8 @@ static void usage(void)
         "                       -b/--boot only for the container layout (used on\n"
         "                       Android, where magiskboot does the decompression)\n"
         "      --force          patch even if the target already carries a KP blob\n"
+        "      --dry-run        run the full patch + all checks, print the manifest\n"
+        "                       of what would change vs the base, and write NOTHING\n"
         "  -v, --verbose        show bvfix candidates and per-check detail\n"
         "  -h, --help           this text\n"
         "\n"
@@ -594,10 +683,10 @@ int main(int argc, char **argv)
 {
     const char *boot = NULL, *out = NULL, *kpimg = NULL, *superkey = DEFAULT_SUPERKEY;
     const char *packaging = NULL, *cmdline_from = NULL, *raw_image = NULL;
-    int force = 0, i, rc = 1;
+    int force = 0, dry_run = 0, i, rc = 1;
     unsigned char *base = NULL, *pkg = NULL, *cmd = NULL;
     unsigned char *dec = NULL, *kp = NULL, *img = NULL, *patched = NULL;
-    size_t base_len = 0, pkg_len = 0, cmd_len = 0, dec_len = 0, kp_len = 0, plen = 0;
+    size_t base_len = 0, pkg_len = 0, cmd_len = 0, dec_len = 0, kp_len = 0, plen = 0, gz_written = 0;
     boot_info bi, ti;
     unsigned char *stub = NULL, *qcdt = NULL;
     char md5s[33], outbuf[1200];
@@ -608,6 +697,7 @@ int main(int argc, char **argv)
         if (!strcmp(a, "-h") || !strcmp(a, "--help")) { usage(); return 0; }
         else if (!strcmp(a, "-v") || !strcmp(a, "--verbose")) g_verbose = 1;
         else if (!strcmp(a, "--force")) force = 1;
+        else if (!strcmp(a, "--dry-run") || !strcmp(a, "-n")) dry_run = 1;
         else if ((!strcmp(a, "-b") || !strcmp(a, "--boot")) && i + 1 < argc) boot = argv[++i];
         else if ((!strcmp(a, "-o") || !strcmp(a, "--out")) && i + 1 < argc) out = argv[++i];
         else if ((!strcmp(a, "-k") || !strcmp(a, "--kpimg")) && i + 1 < argc) kpimg = argv[++i];
@@ -873,6 +963,7 @@ int main(int argc, char **argv)
         ZopfliCompress(&zo, ZOPFLI_FORMAT_GZIP, patched, plen, &gz, &gz_len);
 #endif
         if (!gz) { printf("ERROR: zopfli failed\n"); goto done; }
+        gz_written = gz_len;
         printf("  compressed: %zu bytes   stock slot: %zu bytes\n", gz_len, bi.slot);
         if (gz_len > bi.slot) {
             printf("ERROR: payload exceeds the stock slot by %zu bytes; refusing to\n"
@@ -942,6 +1033,14 @@ int main(int argc, char **argv)
         goto done;
     }
     printf("\nVERDICT: IMAGE_OK\n");
+
+    if (dry_run) {
+        print_patch_manifest(img, base, &bi, dec, dec_len, patched, plen, kp, kp_len,
+                             gz_written, superkey);
+        printf("\nDRY-RUN: all checks passed; no output file written\n");
+        rc = 0;
+        goto done;
+    }
 
     if (!out) {
         const char *bn = base_name(boot);
