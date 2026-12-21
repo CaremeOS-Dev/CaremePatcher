@@ -9,8 +9,8 @@ import hashlib
 import struct
 import sys
 
-CANONICAL_MD5 = "61dd7e31b1e400eec4d7100793fa6010"
-CANONICAL_SIZE = 278772
+CANONICAL_MD5 = "babb71eacf2feaf1ff7ab19cec3a39ac"
+CANONICAL_SIZE = 278748
 
 
 def main() -> int:

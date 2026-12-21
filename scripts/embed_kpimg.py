@@ -6,14 +6,16 @@ Layout (read back by src/xtc-patch.c, EMB_MAGIC/EMB_TRAILER):
 
 The blob must be the pinned build: the md5 is pinned here so a debug or
 diagnostic variant (spin-entry, nomap, nosetup, ...) can never be shipped by
-accident. 61dd7e31 is the arm32 kpimg built from KernelPatch f3d5997
-(0.14.0 + su prompt + ARMv7-A port; compile_time-masked b15b1cb3...).
+accident. babb71ea is the arm32 kpimg built from KernelPatch fa5a93c
+(0.14.0 + ARMv7-A port + su prompt + the avc_denied 32-bit ABI fix + the
+A32 rename-LSM hook scan + the RELRO const-pointer-table fix;
+compile_time-masked f683b975...).
 """
 import hashlib
 import struct
 import sys
 
-CANONICAL_MD5 = "61dd7e31b1e400eec4d7100793fa6010"
+CANONICAL_MD5 = "babb71eacf2feaf1ff7ab19cec3a39ac"
 
 
 def main() -> int:
