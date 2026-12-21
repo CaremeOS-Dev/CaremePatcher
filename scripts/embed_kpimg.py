@@ -4,15 +4,16 @@
 Layout (read back by src/xtc-patch.c, EMB_MAGIC/EMB_TRAILER):
     <blob bytes> "XTCPKP01" <u32 blob size> <u32 pad 0>
 
-The blob must be the device-verified build: the md5 is pinned here so a debug
-or diagnostic variant (spin-entry, nomap, nosetup, ...) can never be shipped by
-accident.
+The blob must be the pinned build: the md5 is pinned here so a debug or
+diagnostic variant (spin-entry, nomap, nosetup, ...) can never be shipped by
+accident. 61dd7e31 is the arm32 kpimg built from KernelPatch f3d5997
+(0.14.0 + su prompt + ARMv7-A port; compile_time-masked b15b1cb3...).
 """
 import hashlib
 import struct
 import sys
 
-CANONICAL_MD5 = "8ca5dcbbbeadb649115bbf792caf258c"
+CANONICAL_MD5 = "61dd7e31b1e400eec4d7100793fa6010"
 
 
 def main() -> int:

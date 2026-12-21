@@ -72,7 +72,7 @@ if ($LASTEXITCODE -ne 0) { throw "kptools.c compile failed" }
 
 Write-Host "[2/3] linking $outPath"
 & $Gcc -O2 -w -o $outPath @inc (Join-Path $src "xtc-patch.c") (Join-Path $src "xtc_zopfli_parallel.c") `
-    $sources $obj -lz -lm -static
+    (Join-Path $src "xtc_kptools_stub.c") $sources $obj -lz -lm -static
 if ($LASTEXITCODE -ne 0) { throw "link failed" }
 
 if (-not $NoEmbed) {
@@ -80,8 +80,8 @@ if (-not $NoEmbed) {
     $blob = [System.IO.File]::ReadAllBytes($Kpimg)
     $blobMd5 = (Get-FileHash $Kpimg -Algorithm MD5).Hash
     if ((Split-Path -Leaf $Kpimg) -eq "kpimg-canonical.bin" -and
-        $blobMd5 -ne "8CA5DCBBBEADB649115BBF792CAF258C") {
-        throw "kpimg-canonical.bin md5 $blobMd5 is not the verified 8CA5DCBB build"
+        $blobMd5 -ne "61DD7E31B1E400EEC4D7100793FA6010") {
+        throw "kpimg-canonical.bin md5 $blobMd5 is not the pinned 61DD7E31 (KernelPatch 0.14.0) build"
     }
     $trailer = New-Object byte[] 16
     [System.Text.Encoding]::ASCII.GetBytes("XTCPKP01").CopyTo($trailer, 0)

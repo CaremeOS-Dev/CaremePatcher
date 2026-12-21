@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Verify that a built binary carries the device-verified kpimg blob.
+"""Verify that a built binary carries the pinned kpimg blob.
 
 Reads the 16-byte trailer the tool itself parses (src/xtc-patch.c):
     <blob> "XTCPKP01" <u32 size> <u32 pad>
-and checks the blob's size and md5 against the pinned canonical build.
+and checks the blob's size and md5 against the pinned 0.14.0 build.
 """
 import hashlib
 import struct
 import sys
 
-CANONICAL_MD5 = "8ca5dcbbbeadb649115bbf792caf258c"
-CANONICAL_SIZE = 276252
+CANONICAL_MD5 = "61dd7e31b1e400eec4d7100793fa6010"
+CANONICAL_SIZE = 278772
 
 
 def main() -> int:
