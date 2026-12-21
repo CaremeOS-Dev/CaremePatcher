@@ -80,8 +80,8 @@ if (-not $NoEmbed) {
     $blob = [System.IO.File]::ReadAllBytes($Kpimg)
     $blobMd5 = (Get-FileHash $Kpimg -Algorithm MD5).Hash
     if ((Split-Path -Leaf $Kpimg) -eq "kpimg-canonical.bin" -and
-        $blobMd5 -ne "61DD7E31B1E400EEC4D7100793FA6010") {
-        throw "kpimg-canonical.bin md5 $blobMd5 is not the pinned 61DD7E31 (KernelPatch 0.14.0) build"
+        $blobMd5 -ne "BABB71EACF2FEAF1FF7AB19CEC3A39AC") {
+        throw "kpimg-canonical.bin md5 $blobMd5 is not the pinned BABB71EA (KernelPatch fa5a93c) build"
     }
     $trailer = New-Object byte[] 16
     [System.Text.Encoding]::ASCII.GetBytes("XTCPKP01").CopyTo($trailer, 0)
